@@ -895,11 +895,7 @@ async function signOut(){ if(sb){ await sb.auth.signOut(); location.reload(); } 
   }
   try{ await loadData(); }
   catch(e){ document.getElementById("view").innerHTML = `<div class="card"><div class="empty">숫자를 불러오지 못했어요: ${esc(e.message||e)}</div></div>`; return; }
-  const last = SB_URL ? META.last_collect : `${TODAY} 08:10`;
-  const stampTxt = last ? `마지막 수집 ${md(String(last).slice(0,10))} ${String(last).slice(11,16)}` : "아직 수집 전";
-  if(META.need_login){ const w = document.getElementById("warnBar"); w.style.display = ""; }
-  document.getElementById("stamp").textContent = stampTxt;
-  document.getElementById("sideStamp").textContent = stampTxt;
+  setStamp();
   document.getElementById("demoBar").style.display = SB_URL ? "none" : "";
   const dr = document.getElementById("demoRev");
   dr.checked = APPROVED;
@@ -909,7 +905,33 @@ async function signOut(){ if(sb){ await sb.auth.signOut(); location.reload(); } 
   addEventListener("resize", () => { if(Math.abs(innerWidth-w) > 40){ w = innerWidth; route(); } });
   document.addEventListener("scroll", hideTip, { passive:true });
   route();
+  // 열어 둔 채로 1분마다 새 숫자 불러오기(화면을 보고 있을 때만, 시간 입력 중에는 쉬기)
+  if(SB_URL){
+    setInterval(() => { if(!document.hidden) refresh(); }, 60000);
+    document.addEventListener("visibilitychange", () => { if(!document.hidden) refresh(); });
+  }
 })();
+
+function setStamp(){
+  const last = SB_URL ? META.last_collect : `${TODAY} 08:10`;
+  const stampTxt = last ? `마지막 수집 ${md(String(last).slice(0,10))} ${String(last).slice(11,16)}` : "아직 수집 전";
+  document.getElementById("warnBar").style.display = META.need_login ? "" : "none";
+  document.getElementById("stamp").textContent = stampTxt;
+  document.getElementById("sideStamp").textContent = stampTxt;
+}
+let refreshing = false, lastRefresh = Date.now();
+async function refresh(){
+  if(refreshing || Date.now() - lastRefresh < 20000) return;
+  if(ymd(new Date()) !== TODAY){ location.reload(); return; }          // 날짜가 바뀌면 새로 열기
+  let id = (location.hash||"").slice(1) || "home";
+  if(id === "input" || document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  refreshing = true;
+  try{
+    await loadData(); setStamp(); lastRefresh = Date.now();
+    if(id==="home" && !isPhone()) id = "today";
+    if(RENDER[id]){ const y = scrollY; RENDER[id](document.getElementById("view")); scrollTo(0, y); }
+  }catch(e){} finally{ refreshing = false; }
+}
 </script>
 </body>
 </html>
