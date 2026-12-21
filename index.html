@@ -123,6 +123,19 @@ table.rep{width:100%;border-collapse:collapse;font-size:14px}
 .rep th{font-size:12px;color:var(--text-3);font-weight:500;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
 .rep th:first-child,.rep td:first-child{text-align:left}
 .rep th,.rep td{white-space:nowrap}
+.rcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.rcal .dw{font-size:11px;color:var(--text-3);text-align:center}
+.rd{border:1px solid var(--line);border-radius:8px;padding:5px 6px;min-height:74px;display:flex;flex-direction:column;gap:1px;font-variant-numeric:tabular-nums;min-width:0}
+.rd .n{font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center}.rd .n i{font-style:normal;font-size:11px}
+.rd .l{text-align:center;font-size:11.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd .h,.rlegend .h{color:#7a4dd8}.rd .v,.rlegend .v{color:var(--accent)}.rd .r,.rlegend .r{color:var(--good)}
+.rd .l.peak{font-weight:700;background:#fff6d6;border-radius:4px;padding:0 2px}
+.rd.best{border-color:#f0c64a}.rd.today{box-shadow:inset 0 0 0 1.5px var(--text)}
+.rd.blank{border:0}.rd.off{background:none;border-style:dashed;color:var(--text-3)}
+.rlegend{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--text-3)}
+.mnav{border:1px solid var(--line);background:#fff;border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:16px}
+.mnav:disabled{opacity:.35;cursor:default}
+@media (max-width:820px){.rd{min-height:62px;padding:4px 3px}.rd .l{font-size:10px}.rd .n{font-size:11px}}
 .strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .strip .c{border-radius:10px;padding:8px 4px;text-align:center;background:var(--accent-soft);line-height:1.25}
 .strip .c b{display:block;font-size:18px;font-weight:700}
@@ -672,8 +685,8 @@ RENDER.report = el => {
   }).reverse().slice(0, repSel==="day" ? 60 : 999);
   const dl = (c,p,f,live) => { if(!p || live) return ""; const d=c-p; if(!d) return `<span class="dl" style="color:var(--text-3)">변화 없음</span>`;
     return `<span class="dl ${d>0?'up':'down'}">${d>0?'▲':'▼'} ${f(Math.abs(d))}</span>`; };
-  el.innerHTML = `
-    <div class="bar-row">${segHTML(REP_KINDS, repSel, "r")}<span class="stamp">${repSel==="day"?"최근 60일":repSel==="week"?"월요일~일요일":"1일~말일"} · 작은 글씨는 ${REP_PREV[repSel]} 대비</span></div>
+  el.innerHTML = `${repCalendar()}
+    <div class="bar-row" style="margin-top:20px">${segHTML(REP_KINDS, repSel, "r")}<span class="stamp">${repSel==="day"?"최근 60일":repSel==="week"?"월요일~일요일":"1일~말일"} · 작은 글씨는 ${REP_PREV[repSel]} 대비</span></div>
     <div class="card"><table class="rep"><thead><tr><th>${REP_UNIT[repSel]}</th><th>블로그 시간</th><th>총 조회수</th><th>수익</th></tr></thead><tbody>
       ${rows.map(x=>`<tr><td>${x.label}${x.live?'<span class="now">진행 중</span>':''}${x.partial?`<span class="dl" style="color:var(--text-3)">블로그 시작 ${repSel==="week"?"주":"달"}</span>`:''}</td>
         <td class="num">${x.cur.noH ? '<span style="color:var(--text-3)">입력 전</span>' : hrs(x.cur.h) + dl(x.cur.h, x.pv&&x.pv.h, hrs, x.live)}</td>
@@ -681,7 +694,52 @@ RENDER.report = el => {
         <td class="num">${APPROVED ? won(x.cur.r) + dl(x.cur.r, x.pv&&x.pv.r, won, x.live) : '<span style="color:var(--text-3)">승인 전</span>'}</td></tr>`).join("")}
     </tbody></table></div>`;
   el.querySelectorAll("[data-r]").forEach(btn => btn.onclick = () => { repSel = btn.dataset.r; store.set("repKind", repSel); RENDER.report(el); });
+  el.querySelectorAll("[data-mon]").forEach(btn => btn.onclick = () => { repMonth = btn.dataset.mon; RENDER.report(el); });
 };
+
+/* 리포트 달력: 날짜마다 블로그 시간·조회수·수익, 위에 그 달 최고 기록 */
+let repMonth = TODAY.slice(0,7);
+function repCalendar(){
+  const mm = repMonth, first = parse(mm + "-01");
+  const lastDay = new Date(first.getFullYear(), first.getMonth()+1, 0).getDate();
+  const shift = (m, n) => { const d = parse(m + "-01"); d.setMonth(d.getMonth() + n); return ymd(d).slice(0,7); };
+  const prev = shift(mm,-1), next = shift(mm,1);
+  const canPrev = prev >= START.slice(0,7), canNext = next <= TODAY.slice(0,7);
+  const rows = rangeRows(mm + "-01", `${mm}-${pad(lastDay)}`);
+  const best = key => rows.filter(r => r[key] > 0).sort((a,b) => b[key] - a[key])[0];
+  const bH = best("hours"), bV = best("views"), bR = APPROVED ? best("revenue") : null;
+  const bestCard = (label, r, val) => kpi(label, r ? val : "–", r ? mdw(r.date) : (label.includes("수익") && !APPROVED ? "애드포스트 승인 후 표시돼요" : "기록 없음"), !r);
+  let cells = ["월","화","수","목","금","토","일"].map(x=>`<div class="dw">${x}</div>`).join("");
+  for(let i=0; i<(first.getDay()+6)%7; i++) cells += `<div class="rd blank"></div>`;
+  for(let d=1; d<=lastDay; d++){
+    const ds = `${mm}-${pad(d)}`;
+    if(ds < START || ds > TODAY){ cells += `<div class="rd off"><span class="n">${d}</span></div>`; continue; }
+    const r = row(ds), tags = [];
+    if(bH && bH.date===ds) tags.push("h"); if(bV && bV.date===ds) tags.push("v"); if(bR && bR.date===ds) tags.push("r");
+    cells += `<div class="rd ${ds===TODAY?"today":""} ${tags.length?"best":""}">
+      <span class="n"><span>${d}</span>${tags.length?'<i>👑</i>':''}</span>
+      <span class="l h ${tags.includes("h")?"peak":""}">${r.hours==null ? "–" : (Math.round(r.hours*10)/10) + "h"}</span>
+      <span class="l v ${tags.includes("v")?"peak":""}">${r.views==null ? "–" : n0(r.views)}</span>
+      <span class="l r ${tags.includes("r")?"peak":""}">${APPROVED && r.revenue!=null ? "₩" + n0(r.revenue) : "–"}</span></div>`;
+  }
+  return `<div class="stack">
+    <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      ${bestCard(`${+mm.slice(5)}월 최고 수익`, bR, bR && won(bR.revenue))}
+      ${bestCard(`${+mm.slice(5)}월 최고 조회수`, bV, bV && n0(bV.views) + "회")}
+      ${bestCard(`${+mm.slice(5)}월 최고 블로그 시간`, bH, bH && hrs(bH.hours))}
+    </div>
+    <div class="card">
+      <div class="bar-row" style="margin-bottom:10px">
+        <div style="display:flex;align-items:center;gap:6px">
+          <button class="mnav" ${canPrev?`data-mon="${prev}"`:"disabled"}>‹</button>
+          <h2 style="margin:0">${first.getFullYear()}년 ${first.getMonth()+1}월</h2>
+          <button class="mnav" ${canNext?`data-mon="${next}"`:"disabled"}>›</button>
+        </div>
+        <div class="rlegend"><span class="h">■ 블로그 시간</span><span class="v">■ 조회수</span><span class="r">■ 수익</span><span>👑 그 달 최고</span></div>
+      </div>
+      <div class="rcal">${cells}</div>
+    </div></div>`;
+}
 
 /* 수입 결산 */
 let incSel = store.get("incKind","day");
