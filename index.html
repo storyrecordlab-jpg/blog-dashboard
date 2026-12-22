@@ -402,7 +402,7 @@ const ICON = {
 const VIEWS = [
   { id:"today",    name:"오늘 요약" },
   { id:"period",   name:"기간별 그래프" },
-  { id:"keywords", name:"유입 검색어" },
+  { id:"keywords", name:"유입 검색어·인기 글" },
   { id:"calendar", name:"달력" },
   { id:"report",   name:"리포트" },
   { id:"income",   name:"수입 결산" },
@@ -594,8 +594,8 @@ function topPosts(a,b,limit){
     .map(([id,v]) => ({ post: DATA.posts.find(p=>String(p.id)===id) || {title:"(제목 없음)"}, v }));
 }
 const esc = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function postList(list){
-  if(!list.length) return `<div class="empty">오늘은 아직 조회된 글이 없어요</div>`;
+function postList(list, emptyText){
+  if(!list.length) return `<div class="empty">${emptyText || "오늘은 아직 조회된 글이 없어요"}</div>`;
   const max = list[0].v;
   return `<div class="kw">${list.map((x,i)=>`<div class="r">${i+1}</div>
     <div class="t"><div>${esc(x.post.title)} <span style="color:var(--text-3);font-size:12px">${x.post.date ? md(x.post.date)+" 발행" : ""}</span></div>
@@ -619,7 +619,10 @@ RENDER.keywords = el => {
   const list = topKeywords(a,b,20);
   el.innerHTML = `
     <div class="bar-row">${segHTML(PERIODS, kwSel, "k")}<span class="stamp">${a===b ? mdw(a) : `${md(a)} ~ ${md(b)}`}</span></div>
-    <div class="card"><h2>유입 검색어 순위 <small>검색해서 들어온 횟수</small></h2>${kwList(list)}</div>`;
+    <div class="grid g2" style="align-items:start">
+      <div class="card"><h2>유입 검색어 순위 <small>검색해서 들어온 횟수</small></h2>${kwList(list)}</div>
+      <div class="card"><h2>조회수 높은 글 <small>같은 기간 조회수 합계</small></h2>${postList(topPosts(a,b,20), "이 기간에 조회된 글이 없어요")}</div>
+    </div>`;
   el.querySelectorAll("[data-k]").forEach(btn => btn.onclick = () => { kwSel = btn.dataset.k; store.set("kwPeriod", kwSel); RENDER.keywords(el); });
 };
 
